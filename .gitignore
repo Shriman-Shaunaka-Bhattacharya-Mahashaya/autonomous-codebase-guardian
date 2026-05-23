@@ -1,0 +1,21 @@
+# Environments
+.env
+venv/
+env/
+__pycache__/
+
+# Database / Vector Memory
+.chroma_db/
+
+# Python Cache
+*.pyc
+*.pyo
+*.pyd
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# IDEs
+.vscode/
+.idea/
