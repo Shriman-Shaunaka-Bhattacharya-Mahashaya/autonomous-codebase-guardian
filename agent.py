@@ -18,7 +18,7 @@ llm_client = AsyncOpenAI(
 )
 MODEL = "openai/gpt-oss-120b"
 
-async def run_agent_query(user_query: str, yield_callback=None):
+async def run_agent_query(chat_history: list, allowed_dir: str, yield_callback=None):
     """
     Connects to the MCP server, initializes tools, and loops the LLM 
     until the problem is solved.
@@ -26,7 +26,7 @@ async def run_agent_query(user_query: str, yield_callback=None):
     # 1. Define how to start the MCP server
     server_params = StdioServerParameters(
         command=sys.executable,  # <--- CHANGED: Forces the venv Python
-        args=["server.py"]
+        args=["server.py", "--allowed-dir", allowed_dir]
     )
     
     async with stdio_client(server_params) as (read, write):
@@ -42,20 +42,22 @@ async def run_agent_query(user_query: str, yield_callback=None):
                     "function": {
                         "name": t.name,
                         "description": t.description,
-                        "parameters": t.inputSchema
+                        "parameters": t.input_schema
                     }
                 })
             
             messages = [
                 {
                     "role": "system", 
-                    "content": "You are a senior developer assistant with access to local codebase tools. Use the tools available to you to answer user queries accurately. If you do not know the answer, use a tool to find it."
-                },
-                {"role": "user", "content": user_query}
+                    "content": "You are a senior developer assistant with access to local codebase tools. Use the tools available to you to gather context and answer user queries accurately. CRITICAL: Once you have enough information to answer the user's request, provide your final response directly and DO NOT call any more tools. If you cannot find the answer after a few searches, just tell the user what you found and stop."
+                }
             ]
             
+            # Append the conversational memory
+            messages.extend(chat_history)
+            
             # 3. The ReAct Execution Loop
-            max_iterations = 10
+            max_iterations = 50
             for i in range(max_iterations):
                 if yield_callback:
                     yield_callback(f"🧠 Thinking... (Iteration {i+1})")
@@ -82,11 +84,14 @@ async def run_agent_query(user_query: str, yield_callback=None):
                     if yield_callback:
                         yield_callback(f"🛠️ Executing: `{tool_name}` with args: {args}")
                         
-                    # Call the actual MCP tool on the server
-                    tool_result = await session.call_tool(tool_name, arguments=args)
-                    
-                    # Tool results come back as a list of content blocks
-                    result_text = tool_result.content[0].text if tool_result.content else "No output."
+                    try:
+                        # Call the actual MCP tool on the server
+                        tool_result = await session.call_tool(tool_name, arguments=args)
+                        
+                        # Tool results come back as a list of content blocks
+                        result_text = tool_result.content[0].text if tool_result.content else "No output."
+                    except Exception as e:
+                        result_text = f"Error executing tool {tool_name}: {e}"
                     
                     # Pass the result back to the LLM
                     messages.append({

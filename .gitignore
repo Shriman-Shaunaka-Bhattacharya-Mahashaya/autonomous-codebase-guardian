@@ -19,3 +19,11 @@ Thumbs.db
 # IDEs
 .vscode/
 .idea/
+
+# Testing & Logs
+.pytest_cache/
+*.log
+
+# Agent Artifacts
+.agents/
+.gemini/
